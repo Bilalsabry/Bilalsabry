@@ -83,26 +83,111 @@ function useSettle(target: number) {
   return v;
 }
 
-function Spark({ history }: { history: Estimate[] }) {
-  if (history.length < 2) return null;
-  const pts = history.map((x) => ((+x.low || 0) + (+x.high || 0)) / 2);
-  const mx = Math.max(...pts);
-  const mn = Math.min(...pts);
-  const W = 300;
-  const H = 60;
-  const p = 6;
-  const xy = pts.map((v, i) => [
-    p + (i * (W - 2 * p)) / (pts.length - 1),
-    H - p - (mx === mn ? 0.5 : (v - mn) / (mx - mn)) * (H - 2 * p),
-  ]);
-  const d = xy.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join(" ");
-  const last = xy[xy.length - 1];
+/** Price history: x = date, y = dollars. A line through the midpoint of each
+ *  estimate, a shaded band from low to high, a dot per point, the first and
+ *  last dates on the x axis, and a "+N% since <date>" badge underneath.
+ *  A card with a single point shows one dot and a short note. */
+function PriceChart({ history }: { history: Estimate[] }) {
+  const h = history.filter((x) => x && x.d);
+  if (!h.length) return null;
+  const W = 360, H = 190, L = 44, R = 14, T = 12, B = 26;
+  // Dates are plain calendar days; UTC keeps the spacing identical everywhere.
+  const t = h.map((x) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(x.d);
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0;
+  });
+  const lo = h.map((x) => +x.low || 0);
+  const hi = h.map((x) => Math.max(+x.high || 0, +x.low || 0));
+  const md = h.map((_, i) => (lo[i] + hi[i]) / 2);
+  let mn = Math.min(...lo);
+  let mx = Math.max(...hi);
+  if (mx === mn) {
+    mx = mn * 1.15 + 0.5;
+    mn = Math.max(0, mn * 0.85 - 0.5);
+  }
+  const pad = (mx - mn) * 0.12;
+  mn = Math.max(0, mn - pad);
+  mx += pad;
+  const t0 = Math.min(...t);
+  const t1 = Math.max(...t);
+  const one = h.length === 1 || t1 === t0;
+  const X = (v: number) => (one ? (L + W - R) / 2 : L + ((v - t0) / (t1 - t0)) * (W - L - R));
+  const Y = (v: number) => T + (1 - (v - mn) / (mx - mn)) * (H - T - B);
+  const f = (n: number) => n.toFixed(1);
+  const tick = (v: number) =>
+    "$" + (mx < 20 ? v.toFixed(v < 10 && mx < 10 ? 2 : 1).replace(/\.0+$/, "") : Math.round(v).toLocaleString("en-US"));
+  const short = (d: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+    return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}, ${m[1].slice(2)}` : d;
+  };
+  const grid = [0, 1, 2, 3].map((k) => mn + (k * (mx - mn)) / 3);
+  const up = h.map((_, i) => `${i ? "L" : "M"}${f(X(t[i]))} ${f(Y(hi[i]))}`).join(" ");
+  const dn = h.map((_, i) => `L${f(X(t[i]))} ${f(Y(lo[i]))}`).reverse().join(" ");
+  const ln = h.map((_, i) => `${i ? "L" : "M"}${f(X(t[i]))} ${f(Y(md[i]))}`).join(" ");
+  const pct = !one && md[0] ? ((md[md.length - 1] - md[0]) / md[0]) * 100 : null;
+
   return (
-    <svg className="pk-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Estimate trend">
-      <path d={`${d} L${last[0]} ${H} L${xy[0][0]} ${H} Z`} fill="var(--accent)" opacity=".12" />
-      <path d={d} fill="none" stroke="var(--accent)" strokeWidth="2" />
-      <circle cx={last[0]} cy={last[1]} r="3.5" fill="var(--accent)" />
-    </svg>
+    <>
+      <svg className="pk-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Price history chart">
+        {grid.map((v, k) => (
+          <g key={k}>
+            <line x1={L} x2={W - R} y1={f(Y(v))} y2={f(Y(v))} stroke="var(--line)" strokeWidth="1" />
+            <text x={L - 6} y={f(Y(v) + 3.5)} textAnchor="end" className="ax">
+              {tick(v)}
+            </text>
+          </g>
+        ))}
+        {!one && (
+          <>
+            <path d={`${up} ${dn} Z`} fill="var(--accent)" opacity=".14" />
+            <path d={ln} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />
+          </>
+        )}
+        {h.map((x, i) => (
+          <circle
+            key={i}
+            cx={f(X(t[i]))}
+            cy={f(Y(md[i]))}
+            r={i === h.length - 1 ? 4.5 : 3.5}
+            fill="var(--accent)"
+            stroke="var(--pk-panel)"
+            strokeWidth="1.5"
+          >
+            <title>
+              {fmtDate(x.d)}: {money2(lo[i])}
+              {hi[i] !== lo[i] ? `–${money2(hi[i])}` : ""}
+            </title>
+          </circle>
+        ))}
+        {one ? (
+          <text x={f(X(t[0]))} y={H - 7} textAnchor="middle" className="ax">
+            {short(h[0].d)}
+          </text>
+        ) : (
+          <>
+            <text x={L} y={H - 7} textAnchor="start" className="ax">
+              {short(h[0].d)}
+            </text>
+            <text x={W - R} y={H - 7} textAnchor="end" className="ax">
+              {short(h[h.length - 1].d)}
+            </text>
+          </>
+        )}
+      </svg>
+      <div className="pk-chartnote">
+        {pct !== null && (
+          <span className={`pk-chg ${pct >= 0 ? "up" : "dn"}`}>
+            {pct >= 0 ? "+" : ""}
+            {pct.toFixed(0)}% since {short(h[0].d)}
+          </span>
+        )}
+        <span>
+          {one
+            ? "One price point so far. The line builds up each time the collection is re-priced."
+            : "Line: midpoint of the estimate. Shaded band: low to high."}
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -541,9 +626,9 @@ export default function Binder({ cards }: { cards: Card[] }) {
 
               <div>
                 <div className="pk-lbl" style={{ marginBottom: 6 }}>
-                  Estimate history
+                  Price history
                 </div>
-                <Spark history={estimates} />
+                <PriceChart history={estimates} />
                 <div className="pk-table">
                   <table>
                     <thead>
