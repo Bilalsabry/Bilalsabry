@@ -57,6 +57,9 @@ linked from the home page, and marked `noindex`. Ways in: the URL, typing
 - **Data:** `public/pokemon/cards.json`. To update prices, replace that file.
 - **Photos:** `public/pokemon/img/`. A card's `img` field is a path relative to
   `/pokemon/`; leave it empty to show a placeholder.
+- **Price history chart:** points are spaced evenly, one step per pricing, with
+  the date under each dot. This is deliberate. Reference files in update
+  bundles space by calendar date; keep the even spacing when porting them.
 - **Hero images:** the fan at the top uses `public/pokemon/hero/<card id>.webp`
   when that file exists, otherwise the card's own photo.
 - **Wild Pokémon:** `Wild.tsx` animates sprites from `public/pokemon/sprites/`.

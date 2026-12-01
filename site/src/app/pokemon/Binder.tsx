@@ -83,7 +83,9 @@ function useSettle(target: number) {
   return v;
 }
 
-/** Price history. Each dot is one pricing, spaced evenly left to right, so a
+/** Price history. Even spacing is the owner's decision: keep it, even if a
+ *  later reference file spaces points by calendar date.
+ *  Each dot is one pricing, spaced evenly left to right, so a
  *  burst of recent re-pricings doesn't pile up at the edge next to an old
  *  data point. Every dot is labelled with its date (and the year where it
  *  changes), so the real gaps in time stay visible. A line runs through the
