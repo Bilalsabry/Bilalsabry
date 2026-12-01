@@ -83,19 +83,16 @@ function useSettle(target: number) {
   return v;
 }
 
-/** Price history: x = date, y = dollars. A line through the midpoint of each
- *  estimate, a shaded band from low to high, a dot per point, the first and
- *  last dates on the x axis, and a "+N% since <date>" badge underneath.
- *  A card with a single point shows one dot and a short note. */
+/** Price history. Each dot is one pricing, spaced evenly left to right, so a
+ *  burst of recent re-pricings doesn't pile up at the edge next to an old
+ *  data point. Every dot is labelled with its date (and the year where it
+ *  changes), so the real gaps in time stay visible. A line runs through the
+ *  midpoint of each estimate over a shaded low-to-high band, with a
+ *  "+N% since <date>" badge underneath. One point: a single dot and a note. */
 function PriceChart({ history }: { history: Estimate[] }) {
   const h = history.filter((x) => x && x.d);
   if (!h.length) return null;
-  const W = 360, H = 190, L = 44, R = 14, T = 12, B = 26;
-  // Dates are plain calendar days; UTC keeps the spacing identical everywhere.
-  const t = h.map((x) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(x.d);
-    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0;
-  });
+  const W = 360, H = 200, L = 44, R = 26, T = 12, B = 38;
   const lo = h.map((x) => +x.low || 0);
   const hi = h.map((x) => Math.max(+x.high || 0, +x.low || 0));
   const md = h.map((_, i) => (lo[i] + hi[i]) / 2);
@@ -108,22 +105,29 @@ function PriceChart({ history }: { history: Estimate[] }) {
   const pad = (mx - mn) * 0.12;
   mn = Math.max(0, mn - pad);
   mx += pad;
-  const t0 = Math.min(...t);
-  const t1 = Math.max(...t);
-  const one = h.length === 1 || t1 === t0;
-  const X = (v: number) => (one ? (L + W - R) / 2 : L + ((v - t0) / (t1 - t0)) * (W - L - R));
+  const n = h.length;
+  const one = n === 1;
+  // evenly spaced by position, not by calendar distance
+  const X = (i: number) => (one ? (L + W - R) / 2 : L + (i / (n - 1)) * (W - L - R));
   const Y = (v: number) => T + (1 - (v - mn) / (mx - mn)) * (H - T - B);
   const f = (n: number) => n.toFixed(1);
   const tick = (v: number) =>
     "$" + (mx < 20 ? v.toFixed(v < 10 && mx < 10 ? 2 : 1).replace(/\.0+$/, "") : Math.round(v).toLocaleString("en-US"));
-  const short = (d: string) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
-    return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}, ${m[1].slice(2)}` : d;
+  const parts = (d: string) => /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+  const day = (d: string) => {
+    const m = parts(d);
+    return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}` : d;
   };
+  const year = (d: string) => parts(d)?.[1] ?? "";
+  const short = (d: string) => `${day(d)}, ${year(d).slice(2)}`;
+  // Label every dot when they fit; otherwise every other one, always the last.
+  const room = Math.max(1, Math.floor((W - L - R) / 42));
+  const every = Math.ceil(n / (room + 1));
+  const labelled = (i: number) => i === n - 1 || (i % every === 0 && n - 1 - i >= every);
   const grid = [0, 1, 2, 3].map((k) => mn + (k * (mx - mn)) / 3);
-  const up = h.map((_, i) => `${i ? "L" : "M"}${f(X(t[i]))} ${f(Y(hi[i]))}`).join(" ");
-  const dn = h.map((_, i) => `L${f(X(t[i]))} ${f(Y(lo[i]))}`).reverse().join(" ");
-  const ln = h.map((_, i) => `${i ? "L" : "M"}${f(X(t[i]))} ${f(Y(md[i]))}`).join(" ");
+  const up = h.map((_, i) => `${i ? "L" : "M"}${f(X(i))} ${f(Y(hi[i]))}`).join(" ");
+  const dn = h.map((_, i) => `L${f(X(i))} ${f(Y(lo[i]))}`).reverse().join(" ");
+  const ln = h.map((_, i) => `${i ? "L" : "M"}${f(X(i))} ${f(Y(md[i]))}`).join(" ");
   const pct = !one && md[0] ? ((md[md.length - 1] - md[0]) / md[0]) * 100 : null;
 
   return (
@@ -146,7 +150,7 @@ function PriceChart({ history }: { history: Estimate[] }) {
         {h.map((x, i) => (
           <circle
             key={i}
-            cx={f(X(t[i]))}
+            cx={f(X(i))}
             cy={f(Y(md[i]))}
             r={i === h.length - 1 ? 4.5 : 3.5}
             fill="var(--accent)"
@@ -159,19 +163,20 @@ function PriceChart({ history }: { history: Estimate[] }) {
             </title>
           </circle>
         ))}
-        {one ? (
-          <text x={f(X(t[0]))} y={H - 7} textAnchor="middle" className="ax">
-            {short(h[0].d)}
-          </text>
-        ) : (
-          <>
-            <text x={L} y={H - 7} textAnchor="start" className="ax">
-              {short(h[0].d)}
-            </text>
-            <text x={W - R} y={H - 7} textAnchor="end" className="ax">
-              {short(h[h.length - 1].d)}
-            </text>
-          </>
+        {h.map((x, i) =>
+          labelled(i) ? (
+            <g key={`d${i}`}>
+              <line x1={f(X(i))} x2={f(X(i))} y1={H - B} y2={H - B + 4} stroke="var(--line-2)" strokeWidth="1" />
+              <text x={f(X(i))} y={H - B + 16} textAnchor="middle" className="ax">
+                {day(x.d)}
+              </text>
+              {(i === 0 || year(x.d) !== year(h[i - 1].d)) && (
+                <text x={f(X(i))} y={H - B + 29} textAnchor="middle" className="ax yr">
+                  {year(x.d)}
+                </text>
+              )}
+            </g>
+          ) : null
         )}
       </svg>
       <div className="pk-chartnote">
@@ -184,7 +189,7 @@ function PriceChart({ history }: { history: Estimate[] }) {
         <span>
           {one
             ? "One price point so far. The line builds up each time the collection is re-priced."
-            : "Line: midpoint of the estimate. Shaded band: low to high."}
+            : "Each dot is one pricing, evenly spaced. Line: midpoint. Band: low to high."}
         </span>
       </div>
     </>

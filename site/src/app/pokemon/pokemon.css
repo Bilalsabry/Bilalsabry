@@ -789,6 +789,9 @@
   font: 10px var(--f-num);
   fill: var(--fg-2);
 }
+.pk-chart .ax.yr {
+  fill: var(--fg-3);
+}
 .pk-chartnote {
   display: flex;
   flex-wrap: wrap;
