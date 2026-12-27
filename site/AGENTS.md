@@ -14,5 +14,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - **The hero fan shows clean card images**, not the owner's photos. If new
   prices move a card into the top three, add `public/pokemon/hero/<id>.webp`
   for it. The grid and the detail sheet keep the real photos.
+- **"Update with the latest prices" means re-price from live sources** when no
+  update bundle is attached. Follow the re-pricing rules in `README.md`, keep
+  every card's existing history, add one dated point per card, and never
+  invent a number: where nothing new was found, hold the range and say so.
 - **The page stays unlisted**: no link from the home page, not in the sitemap,
   `noindex`.

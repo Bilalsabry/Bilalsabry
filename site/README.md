@@ -57,6 +57,19 @@ linked from the home page, and marked `noindex`. Ways in: the URL, typing
 - **Data:** `public/pokemon/cards.json`. To update prices, replace that file.
 - **Photos:** `public/pokemon/img/`. A card's `img` field is a path relative to
   `/pokemon/`; leave it empty to show a placeholder.
+- **Re-pricing:** each card's `src` is the page its estimate comes from, and
+  `basis` says what was read there. A re-price appends one dated point to
+  `history` and updates `low`, `high`, `basis` and `asOf`. Rules used on
+  Dec 27, 2026:
+  - Sold listings with five or more same-grade sales in the last 14 days: the
+    middle half of those sales (25th to 75th percentile).
+  - Fewer sales: the middle of the five most recent same-grade sales within 60
+    days. No same-grade sale since the last pricing: the range is held and the
+    note says so.
+  - A single market price (Hobby Bin, TCGplayer market): that price ±8%.
+  - A completed-sales median plus a market price: the span of the two, ±4%.
+  - If a source refuses automated requests, use another source that allows
+    them and say so in the note. Do not work around the block.
 - **Price history chart:** points are spaced evenly, one step per pricing, with
   the date under each dot. This is deliberate. Reference files in update
   bundles space by calendar date; keep the even spacing when porting them.
